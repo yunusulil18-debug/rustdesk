@@ -338,6 +338,41 @@ class InputService : AccessibilityService() {
         performClick(x, y, longPressDuration)
     }
 
+    /**
+     * Satu ketukan agen Remote HP pada titik layar. Hanya dipanggil rantai
+     * bangun layar saat perintah jarak jauh/uji berjalan; pemakaian manual
+     * tidak pernah melewati jalur ini.
+     */
+    fun tapAt(x: Float, y: Float, onDone: (Boolean) -> Unit) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) {
+            onDone(false)
+            return
+        }
+        try {
+            val path = Path()
+            path.moveTo(x, y)
+            val stroke = GestureDescription.StrokeDescription(path, 0, 80)
+            val gesture = GestureDescription.Builder().addStroke(stroke).build()
+            val dispatched = dispatchGesture(
+                gesture,
+                object : GestureResultCallback() {
+                    override fun onCompleted(gestureDescription: GestureDescription?) {
+                        onDone(true)
+                    }
+
+                    override fun onCancelled(gestureDescription: GestureDescription?) {
+                        onDone(false)
+                    }
+                },
+                null
+            )
+            if (!dispatched) onDone(false)
+        } catch (e: Exception) {
+            Log.e(logTag, "tapAt error:$e")
+            onDone(false)
+        }
+    }
+
     private fun startGesture(x: Int, y: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             touchPath.reset()

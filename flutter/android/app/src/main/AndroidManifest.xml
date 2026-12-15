@@ -74,6 +74,10 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
 
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/remote_hp_shortcuts" />
+
             <!-- Intent for deep linking-->
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
@@ -93,6 +97,30 @@
             android:enabled="true"
             android:exported="false"
             android:foregroundServiceType="specialUse|mediaProjection|microphone">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="@string/foreground_service_special_use_subtype" />
+        </service>
+
+        <!-- Remote HP Tahap 2: agen pendengar perintah + rantai bangun layar -->
+        <activity
+            android:name=".RemoteHpActivity"
+            android:excludeFromRecents="true"
+            android:exported="true"
+            android:label="Agen Remote HP"
+            android:theme="@android:style/Theme.Material.NoActionBar" />
+
+        <activity
+            android:name=".RemoteHpWakeActivity"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:theme="@style/Transparent" />
+
+        <service
+            android:name=".RemoteHpAgentService"
+            android:enabled="true"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="@string/foreground_service_special_use_subtype" />

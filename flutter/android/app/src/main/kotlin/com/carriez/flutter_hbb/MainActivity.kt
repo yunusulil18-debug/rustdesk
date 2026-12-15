@@ -247,6 +247,9 @@ class MainActivity : FlutterActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Remote HP: pastikan agen pendengar perintah hidup. Membuka aplikasi
+        // manual tidak menjalankan rantai apa pun; agen hanya mendengarkan.
+        RemoteHpAgentService.startIfEnabled(this)
         if (_rdClipboardManager == null) {
             _rdClipboardManager = RdClipboardManager(getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager)
             FFI.setClipboardManager(_rdClipboardManager!!)
