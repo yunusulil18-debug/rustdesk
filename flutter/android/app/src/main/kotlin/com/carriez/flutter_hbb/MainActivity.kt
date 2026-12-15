@@ -1160,7 +1160,8 @@ class MainActivity : FlutterActivity() {
 
     override fun onStop() {
         super.onStop()
-        val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") == "Y"
+        // Remote HP: ikon mengambang mati bawaan, hanya bila opsi eksplisit "N".
+        val disableFloatingWindow = FFI.getLocalOption("disable-floating-window") != "N"
         if (!disableFloatingWindow && MainService.isReady) {
             startService(Intent(this, FloatingWindowService::class.java))
         }
