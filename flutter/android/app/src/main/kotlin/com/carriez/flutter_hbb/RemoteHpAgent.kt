@@ -38,6 +38,7 @@ import java.security.SecureRandom
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.concurrent.thread
 
 object RemoteHpPrefs {
     const val NAME = "remote_hp_agent"
@@ -59,6 +60,15 @@ object RemoteHpPrefs {
         SecureRandom().nextBytes(bytes)
         val topic = "remotehp-" + bytes.joinToString("") { "%02x".format(it) }
         p.edit().putString(KEY_TOPIC, topic).apply()
+        return topic
+    }
+
+    /** Ganti topik perintah; topik lama langsung mati (cabut akses). */
+    fun rotateTopic(context: Context): String {
+        val bytes = ByteArray(16)
+        SecureRandom().nextBytes(bytes)
+        val topic = "remotehp-" + bytes.joinToString("") { "%02x".format(it) }
+        prefs(context).edit().putString(KEY_TOPIC, topic).apply()
         return topic
     }
 

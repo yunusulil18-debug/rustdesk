@@ -18,7 +18,7 @@ import 'home_page.dart';
 
 class ServerPage extends StatefulWidget implements PageShape {
   @override
-  final title = translate("Share screen");
+  final title = "Bagikan";
 
   @override
   final icon = const Icon(Icons.mobile_screen_share);
@@ -868,16 +868,14 @@ class PaddingCard extends StatelessWidget {
       children.insert(
           0,
           Padding(
-              padding: const EdgeInsets.fromLTRB(0, 5, 0, 8),
+              padding: const EdgeInsets.fromLTRB(0, 2, 0, 6),
               child: Row(
                 children: [
                   titleIcon?.marginOnly(right: 10) ?? const SizedBox.shrink(),
                   Expanded(
                     child: Text(title!,
-                        style: Theme.of(context)
-                            .textTheme
-                            .titleLarge
-                            ?.merge(TextStyle(fontWeight: FontWeight.bold))),
+                        style: const TextStyle(
+                            fontSize: 14, fontWeight: FontWeight.bold)),
                   )
                 ],
               )));
@@ -888,10 +886,10 @@ class PaddingCard extends StatelessWidget {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(13),
           ),
-          margin: const EdgeInsets.fromLTRB(12.0, 10.0, 12.0, 0),
+          margin: const EdgeInsets.fromLTRB(12.0, 8.0, 12.0, 0),
           child: Padding(
             padding:
-                const EdgeInsets.symmetric(vertical: 15.0, horizontal: 20.0),
+                const EdgeInsets.symmetric(vertical: 10.0, horizontal: 14.0),
             child: Column(
               children: children,
             ),

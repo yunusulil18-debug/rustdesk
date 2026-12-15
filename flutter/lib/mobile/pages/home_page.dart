@@ -8,6 +8,7 @@ import '../../common/widgets/chat_page.dart';
 import '../../models/platform_model.dart';
 import '../../models/state_model.dart';
 import 'connection_page.dart';
+import 'remote_hp_pages.dart';
 
 abstract class PageShape extends Widget {
   final String title = "";
@@ -34,29 +35,52 @@ class HomePageState extends State<HomePage> {
       : false; // change this when ios have chat page
 
   void refreshPages() {
+    _remoteHpMode = '';
+    _selectedIndex = 0;
     setState(() {
       initPages();
     });
+    _loadRemoteHpMode();
   }
 
   @override
   void initState() {
     super.initState();
     initPages();
+    _loadRemoteHpMode();
   }
+
+  String _remoteHpMode = '';
 
   void initPages() {
     _pages.clear();
-    if (!bind.isIncomingOnly()) {
-      _pages.add(ConnectionPage(
-        appBarActions: [],
-      ));
+    _chatPageTabIndex = -1;
+    if (!isAndroid) {
+      _pages.add(ConnectionPage(appBarActions: []));
+      _pages.add(SettingsPage());
+      return;
     }
-    if (isAndroid && !bind.isOutgoingOnly()) {
-      _chatPageTabIndex = _pages.length;
-      _pages.addAll([ChatPage(type: ChatPageType.mobileMain), ServerPage()]);
+    // Remote HP: satu APK dua mode. Koneksi manual dan Obrolan dibuang.
+    if (_remoteHpMode == 'home') {
+      _pages.addAll(
+          [ServerPage(), RemoteHpAgentPage(), RemoteHpSettingsPage()]);
+    } else if (_remoteHpMode == 'controller') {
+      _pages.addAll([RemoteHpControllerPage(), RemoteHpSettingsPage()]);
+    } else {
+      _pages.add(RemoteHpModePage());
     }
-    _pages.add(SettingsPage());
+    if (_selectedIndex >= _pages.length) _selectedIndex = 0;
+  }
+
+  Future<void> _loadRemoteHpMode() async {
+    final state = await remoteHpState();
+    final mode = (state['mode'] ?? '').toString();
+    if (mounted && mode != _remoteHpMode) {
+      setState(() {
+        _remoteHpMode = mode;
+        initPages();
+      });
+    }
   }
 
   @override
@@ -76,6 +100,7 @@ class HomePageState extends State<HomePage> {
           // backgroundColor: MyTheme.grayBg,
           appBar: AppBar(
             centerTitle: true,
+            toolbarHeight: 44,
             title: appTitle(),
             actions: _pages.elementAt(_selectedIndex).appBarActions,
           ),
@@ -150,7 +175,7 @@ class HomePageState extends State<HomePage> {
         ],
       );
     }
-    return Text(bind.mainGetAppNameSync());
+    return const Text('Remote HP', style: TextStyle(fontSize: 15));
   }
 }
 

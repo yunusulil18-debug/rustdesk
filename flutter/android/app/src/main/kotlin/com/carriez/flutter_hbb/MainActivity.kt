@@ -407,6 +407,127 @@ class MainActivity : FlutterActivity() {
                     rdClipboardManager?.syncClipboard(true)
                     result.success(true)
                 }
+                "remote_hp_get_state" -> {
+                    val (battery, charging) = RemoteHpStore.battery(context)
+                    result.success(
+                        mapOf(
+                            "mode" to RemoteHpStore.mode(context),
+                            "topic" to RemoteHpPrefs.topic(context),
+                            "enabled" to RemoteHpPrefs.isEnabled(context),
+                            "overlay" to RemoteHpChain.canDrawOverlay(context),
+                            "input" to InputService.isOpen,
+                            "ready" to MainService.isReady,
+                            "calib" to (RemoteHpPrefs.calibration(context) != null),
+                            "battery" to battery,
+                            "charging" to charging,
+                            "report" to RemoteHpPrefs.lastReport(context),
+                            "history" to RemoteHpStore.history(context),
+                            "phones" to RemoteHpStore.phonesForUi(context)
+                        )
+                    )
+                }
+                "remote_hp_set_mode" -> {
+                    val mode = (call.arguments as? Map<*, *>)?.get("mode") as? String ?: ""
+                    RemoteHpStore.setMode(context, mode)
+                    if (mode == RemoteHpStore.MODE_HOME) {
+                        RemoteHpAgentService.startIfEnabled(context)
+                    }
+                    result.success(true)
+                }
+                "remote_hp_set_enabled" -> {
+                    val enabled = (call.arguments as? Map<*, *>)?.get("enabled") as? Boolean ?: true
+                    RemoteHpPrefs.setEnabled(context, enabled)
+                    if (enabled) RemoteHpAgentService.startIfEnabled(context)
+                    else RemoteHpAgentService.stop(context)
+                    result.success(true)
+                }
+                "remote_hp_test_chain" -> {
+                    RemoteHpChain.start(context, "uji dari aplikasi")
+                    result.success(true)
+                }
+                "remote_hp_open_agent" -> {
+                    startActivity(Intent(context, RemoteHpActivity::class.java))
+                    result.success(true)
+                }
+                "remote_hp_open_settings" -> {
+                    val kind = (call.arguments as? Map<*, *>)?.get("kind") as? String ?: ""
+                    val intent = when (kind) {
+                        "overlay" -> Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            Uri.parse("package:$packageName")
+                        )
+                        "accessibility" -> Intent(
+                            android.provider.Settings.ACTION_ACCESSIBILITY_SETTINGS
+                        )
+                        "battery" -> Intent(
+                            android.provider.Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                            Uri.parse("package:$packageName")
+                        )
+                        else -> Intent(
+                            android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:$packageName")
+                        )
+                    }
+                    try {
+                        startActivity(intent)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.success(false)
+                    }
+                }
+                "remote_hp_add_phone" -> {
+                    val args = call.arguments as? Map<*, *>
+                    RemoteHpStore.addPhone(
+                        context,
+                        args?.get("name") as? String ?: "",
+                        args?.get("id") as? String ?: "",
+                        args?.get("topic") as? String ?: "",
+                        args?.get("password") as? String ?: ""
+                    )
+                    result.success(true)
+                }
+                "remote_hp_remove_phone" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val id = args?.get("id") as? String ?: ""
+                    val revoke = args?.get("revoke") as? Boolean ?: false
+                    val removed = RemoteHpStore.removePhone(context, id)
+                    if (revoke && removed != null) {
+                        val topic = removed.optString("topic")
+                        thread { RemoteHpStore.publish(topic, "CABUT") }
+                    }
+                    result.success(true)
+                }
+                "remote_hp_publish" -> {
+                    val args = call.arguments as? Map<*, *>
+                    val topic = args?.get("topic") as? String ?: ""
+                    val message = args?.get("message") as? String ?: ""
+                    thread {
+                        val ok = RemoteHpStore.publish(topic, message)
+                        runOnUiThread { result.success(ok) }
+                    }
+                }
+                "remote_hp_fetch_status" -> {
+                    val topic = (call.arguments as? Map<*, *>)?.get("topic") as? String ?: ""
+                    thread {
+                        val heartbeat = RemoteHpStore.fetchHeartbeat(topic)
+                        runOnUiThread { result.success(heartbeat?.toString()) }
+                    }
+                }
+                "remote_hp_phone_password" -> {
+                    val id = (call.arguments as? Map<*, *>)?.get("id") as? String ?: ""
+                    result.success(RemoteHpStore.phonePassword(context, id))
+                }
+                "remote_hp_add_history" -> {
+                    val text = (call.arguments as? Map<*, *>)?.get("text") as? String ?: ""
+                    if (text.isNotEmpty()) RemoteHpStore.addHistory(context, text)
+                    result.success(true)
+                }
+                "remote_hp_rotate_topic" -> {
+                    RemoteHpPrefs.rotateTopic(context)
+                    RemoteHpAgentService.stop(context)
+                    RemoteHpAgentService.startIfEnabled(context)
+                    result.success(RemoteHpPrefs.topic(context))
+                }
                 GET_START_ON_BOOT_OPT -> {
                     val prefs = getSharedPreferences(KEY_SHARED_PREFERENCES, MODE_PRIVATE)
                     result.success(prefs.getBoolean(KEY_START_ON_BOOT_OPT, false))

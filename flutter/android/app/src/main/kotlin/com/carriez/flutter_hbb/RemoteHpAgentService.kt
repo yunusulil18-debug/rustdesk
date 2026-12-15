@@ -75,6 +75,16 @@ class RemoteHpAgentService : Service() {
         }
         listening = true
         thread(name = "remote-hp-ntfy") { listenLoop() }
+        thread(name = "remote-hp-heartbeat") {
+            while (listening) {
+                RemoteHpStore.publishHeartbeat(this)
+                try {
+                    Thread.sleep(60_000)
+                } catch (e: InterruptedException) {
+                    break
+                }
+            }
+        }
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -178,6 +188,16 @@ class RemoteHpAgentService : Service() {
             Log.d(logTag, "perintah masuk: $message")
             if (message.startsWith("BUKA")) {
                 RemoteHpChain.start(this, "perintah jarak jauh")
+            } else if (message.startsWith("CABUT")) {
+                // Pengendali mencabut HP ini: topik lama dimatikan, agen
+                // pindah ke topik baru yang hanya diketahui HP ini.
+                RemoteHpPrefs.rotateTopic(this)
+                RemoteHpStore.addHistory(this, "Akses pengendali dicabut, topik diganti")
+                try {
+                    connection?.disconnect()
+                } catch (e: Exception) {
+                    Log.d(logTag, "disconnect sesudah CABUT gagal: ${e.message}")
+                }
             }
         } catch (e: Exception) {
             Log.d(logTag, "baris ntfy tidak terbaca: ${e.message}")

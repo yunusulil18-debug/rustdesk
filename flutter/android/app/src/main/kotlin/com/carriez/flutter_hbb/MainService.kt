@@ -132,6 +132,10 @@ class MainService : Service() {
                             startCapture()
                         }
                         onClientAuthorizedNotification(id, type, username, peerId)
+                        RemoteHpStore.addHistory(
+                            this,
+                            "Tersambung dari $username ($peerId)"
+                        )
                     } else {
                         loginRequestNotification(id, type, username, peerId)
                     }
