@@ -89,6 +89,10 @@ object RemoteHpPrefs {
         prefs(context).edit().putFloat(KEY_CALIB_X, x).putFloat(KEY_CALIB_Y, y).apply()
     }
 
+    /** Simpan titik kalibrasi cadangan (pecahan 0..1 dari ukuran layar). */
+    fun saveCalibration(context: Context, x: Float, y: Float) =
+        setCalibration(context, x, y)
+
     fun clearCalibration(context: Context) {
         prefs(context).edit().remove(KEY_CALIB_X).remove(KEY_CALIB_Y).apply()
     }
@@ -132,6 +136,11 @@ object RemoteHpChain {
     private val steps = mutableListOf<String>()
     private var pillTapCount = 0
     private var pillFirstTapAt = 0L
+
+    /** Izin tampil di atas aplikasi lain (syarat kunci sentuhan overlay). */
+    fun canDrawOverlay(context: Context): Boolean =
+        Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            Settings.canDrawOverlays(context)
 
     private fun stamp(): String =
         SimpleDateFormat("HH:mm:ss", Locale.US).format(Date())
@@ -344,7 +353,7 @@ object RemoteHpChain {
                 setLockTouchable(true)
                 return@postDelayed
             }
-            service.tapAt(x, y) { ok ->
+            service.tapAt(x.toFloat(), y.toFloat()) { ok ->
                 main.post {
                     setLockTouchable(true)
                     step(if (ok) "Dialog diketuk" else "Ketukan dialog gagal terkirim")
