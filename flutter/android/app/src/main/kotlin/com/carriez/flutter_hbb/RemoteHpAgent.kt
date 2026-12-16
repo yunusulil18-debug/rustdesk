@@ -598,3 +598,4 @@ object RemoteHpChain {
         wakeLock = null
     }
 }
+// Build final putaran perbaikan: alur manual buka aplikasi -> Mulai Layanan.
