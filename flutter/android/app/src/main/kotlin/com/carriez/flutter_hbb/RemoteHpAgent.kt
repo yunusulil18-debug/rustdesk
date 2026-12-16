@@ -11,6 +11,8 @@ package com.carriez.flutter_hbb
  *   aksesibilitas, titik kalibrasi hanya cadangan bila label tidak ketemu.
  * - Agen diam total saat aplikasi dibuka manual: rantai hanya jalan dari
  *   perintah jarak jauh (ntfy) atau tombol Uji Jalankan.
+ * - Notifikasi bilah atas (layanan + sambungan) tetap tampil; yang dibuang
+ *   hanya dialog peringatan SCAM dan ikon mengambang.
  * - Topik ntfy dibuat acak per HP saat pertama kali agen disiapkan dan hanya
  *   disimpan di HP ini; tidak ada topik/link rahasia yang ditanam di APK.
  */
