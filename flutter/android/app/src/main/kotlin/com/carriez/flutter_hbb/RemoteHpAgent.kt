@@ -115,8 +115,8 @@ object RemoteHpPrefs {
 
 object RemoteHpChain {
     private const val logTag = "RemoteHpChain"
-    private const val TOTAL_TIMEOUT_MS = 60_000L
-    private const val LABEL_WAIT_MS = 8_000L
+    private const val TOTAL_TIMEOUT_MS = 120_000L
+    private const val LABEL_WAIT_MS = 5_000L
     private val START_LABELS = listOf(
         "mulai sekarang", "start now", "mulai", "start", "izinkan", "allow"
     )
@@ -136,6 +136,8 @@ object RemoteHpChain {
     private var startedAt = 0L
     private var serviceStartedAt = 0L
     private val steps = mutableListOf<String>()
+    @Volatile private var currentStage = ""
+    @Volatile private var currentResult = ""
     private var pillTapCount = 0
     private var pillFirstTapAt = 0L
 
@@ -151,8 +153,20 @@ object RemoteHpChain {
         val line = "${stamp()} $text"
         synchronized(steps) { steps.add(line) }
         Log.d(logTag, line)
+        currentStage = text
         main.post { pillView?.text = "🔒 Remote HP • $text\nketuk pill 3x untuk batal" }
         persist("BERJALAN")
+        publishStatus()
+    }
+
+    /** Kabar tahap ke pengendali seketika, bukan menunggu heartbeat berkala. */
+    private fun publishStatus() {
+        val ctx = appContext ?: return
+        val stage = currentStage
+        val result = currentResult
+        thread(name = "remote-hp-status") {
+            RemoteHpStore.publishHeartbeat(ctx, stage, result)
+        }
     }
 
     private fun persist(result: String) {
@@ -177,6 +191,8 @@ object RemoteHpChain {
             synchronized(steps) { steps.clear() }
             cancelled = false
             tappedDialog = false
+            currentStage = ""
+            currentResult = "" 
             pillTapCount = 0
             startedAt = System.currentTimeMillis()
             serviceStartedAt = 0L
@@ -194,7 +210,7 @@ object RemoteHpChain {
                 return@post
             }
             step("Kunci sentuhan aktif")
-            main.postDelayed({ if (isRunning) finish(false, "Batas waktu 60 detik habis") }, TOTAL_TIMEOUT_MS)
+            main.postDelayed({ if (isRunning) finish(false, "Batas waktu 120 detik habis di tahap: $currentStage") }, TOTAL_TIMEOUT_MS)
 
             if (MainService.isReady) {
                 step("Layanan sudah siap, tidak perlu dibangunkan")
@@ -244,7 +260,7 @@ object RemoteHpChain {
             }
             serviceStartedAt = System.currentTimeMillis()
             step("Menunggu dialog tangkap layar")
-            main.postDelayed({ pollDialog() }, 600)
+            main.postDelayed({ pollDialog() }, 300)
         }
     }
 
@@ -273,13 +289,13 @@ object RemoteHpChain {
                         (calib.first * metrics.widthPixels).toInt(),
                         (calib.second * metrics.heightPixels).toInt()
                     )
-                } else if (waited >= LABEL_WAIT_MS + 20_000L) {
+                } else if (waited >= LABEL_WAIT_MS + 45_000L) {
                     finish(false, "Dialog tangkap layar tidak muncul / label tidak ketemu dan belum ada titik kalibrasi")
                     return
                 }
             }
         }
-        main.postDelayed({ pollDialog() }, 400)
+        main.postDelayed({ pollDialog() }, 250)
     }
 
     /**
@@ -305,7 +321,9 @@ object RemoteHpChain {
         }
         for (root in roots) {
             val pkg = root.packageName?.toString() ?: ""
-            if (!pkg.contains("systemui") && pkg.isNotEmpty()) continue
+            if (pkg.isNotEmpty() && !pkg.contains("systemui") &&
+                !pkg.contains("permissioncontroller") && pkg != "android"
+            ) continue
             findByLabel(root)?.let { return it }
         }
         return null
@@ -371,7 +389,7 @@ object RemoteHpChain {
             wakeLock = pm.newWakeLock(
                 PowerManager.SCREEN_BRIGHT_WAKE_LOCK or PowerManager.ACQUIRE_CAUSES_WAKEUP,
                 "remotehp:chain"
-            ).apply { acquire(65_000) }
+            ).apply { acquire(125_000) }
         } catch (e: Exception) {
             Log.d(logTag, "wakeLock gagal: ${e.message}")
         }
@@ -504,7 +522,9 @@ object RemoteHpChain {
         isRunning = false
         val seconds = (System.currentTimeMillis() - startedAt) / 1000
         step("${if (success) "BERHASIL" else "GAGAL"}: $reason (${seconds} dtk)")
-        persist(if (success) "BERHASIL: $reason" else "GAGAL: $reason")
+        currentResult = if (success) "BERHASIL: $reason" else "GAGAL: $reason"
+        persist(currentResult)
+        publishStatus()
         removeTouchLock()
         try {
             if (wakeLock?.isHeld == true) wakeLock?.release()

@@ -507,9 +507,11 @@ class MainActivity : FlutterActivity() {
                     }
                 }
                 "remote_hp_fetch_status" -> {
-                    val topic = (call.arguments as? Map<*, *>)?.get("topic") as? String ?: ""
+                    val args = call.arguments as? Map<*, *>
+                    val topic = args?.get("topic") as? String ?: ""
+                    val since = (args?.get("since") as? Number)?.toLong() ?: (12 * 3600L)
                     thread {
-                        val heartbeat = RemoteHpStore.fetchHeartbeat(topic)
+                        val heartbeat = RemoteHpStore.fetchHeartbeat(topic, since)
                         runOnUiThread { result.success(heartbeat?.toString()) }
                     }
                 }

@@ -233,7 +233,7 @@ object RemoteHpStore {
         }
     }
 
-    fun publishHeartbeat(context: Context) {
+    fun publishHeartbeat(context: Context, stage: String = "", result: String = "") {
         if (mode(context) == MODE_CONTROLLER) return
         val topic = RemoteHpPrefs.topic(context)
         val (percent, charging) = battery(context)
@@ -245,14 +245,17 @@ object RemoteHpStore {
             .put("agent", RemoteHpPrefs.isEnabled(context))
             .put("battery", percent)
             .put("charging", charging)
+            .put("stage", stage)
+            .put("result", result)
+            .put("chain", RemoteHpChain.isRunning)
             .toString()
         publish(statusTopic(topic), payload)
     }
 
     /** Ambil heartbeat terakhir; null bila tidak ada/tidak terbaca. */
-    fun fetchHeartbeat(topic: String): JSONObject? {
+    fun fetchHeartbeat(topic: String, sinceSeconds: Long = 12 * 3600): JSONObject? {
         return try {
-            val since = System.currentTimeMillis() / 1000 - 12 * 3600
+            val since = System.currentTimeMillis() / 1000 - sinceSeconds
             val url = URL("https://ntfy.sh/${statusTopic(topic)}/json?poll=1&since=$since")
             val conn = url.openConnection() as HttpURLConnection
             conn.connectTimeout = 10_000

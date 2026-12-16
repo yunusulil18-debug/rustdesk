@@ -362,42 +362,65 @@ class _RemoteHpControllerPageState extends State<RemoteHpControllerPage> {
       showToast('Perintah tidak terkirim, periksa internet');
       return;
     }
-    // Layar menyiapkan: tunggu heartbeat siap, hanya tombol Batal.
+    // Layar menyiapkan: tulisan tahap mengikuti kabar nyata HP rumah,
+    // hanya tombol Batal. Kabar lama sebelum perintah ini tidak dipakai.
     var cancelled = false;
+    var stageText = 'Perintah terkirim, menunggu HP rumah...';
+    final commandAt = DateTime.now().millisecondsSinceEpoch ~/ 1000;
+    StateSetter? dialogSetState;
     showDialog(
       context: context,
       barrierDismissible: false,
-      builder: (dialogContext) => AlertDialog(
-        title: Text('Menyiapkan $name'),
-        content: const Row(
-          children: [
-            CircularProgressIndicator(),
-            SizedBox(width: 16),
-            Expanded(child: Text('Membangunkan layar HP rumah...')),
-          ],
-        ),
-        actions: [
-          TextButton(
-            onPressed: () {
-              cancelled = true;
-              Navigator.of(dialogContext).pop();
-            },
-            child: const Text('Batal'),
-          ),
-        ],
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) {
+          dialogSetState = setDialogState;
+          return AlertDialog(
+            title: Text('Menyiapkan $name'),
+            content: Row(
+              children: [
+                const CircularProgressIndicator(),
+                const SizedBox(width: 16),
+                Expanded(child: Text(stageText)),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () {
+                  cancelled = true;
+                  Navigator.of(dialogContext).pop();
+                },
+                child: const Text('Batal'),
+              ),
+            ],
+          );
+        },
       ),
     );
     var ready = false;
-    for (var i = 0; i < 30 && !cancelled; i++) {
-      await Future.delayed(const Duration(seconds: 2));
+    String? failure;
+    for (var i = 0; i < 120 && !cancelled; i++) {
+      await Future.delayed(const Duration(seconds: 1));
       try {
-        final raw = await _channel
-            .invokeMethod('remote_hp_fetch_status', {'topic': topic});
+        final raw = await _channel.invokeMethod(
+            'remote_hp_fetch_status', {'topic': topic, 'since': 600});
         if (raw is String && raw.isNotEmpty) {
           final status = jsonDecode(raw) as Map;
-          if (status['ready'] == true) {
-            ready = true;
-            break;
+          final ts = (status['ts'] as num?)?.toInt() ?? 0;
+          if (ts >= commandAt - 2) {
+            final stage = status['stage']?.toString() ?? '';
+            final result = status['result']?.toString() ?? '';
+            if (stage.isNotEmpty && stage != stageText) {
+              stageText = stage;
+              dialogSetState?.call(() {});
+            }
+            if (result.startsWith('GAGAL')) {
+              failure = result;
+              break;
+            }
+            if (status['ready'] == true) {
+              ready = true;
+              break;
+            }
           }
         }
       } catch (_) {}
@@ -410,8 +433,14 @@ class _RemoteHpControllerPageState extends State<RemoteHpControllerPage> {
       password = await _channel
           .invokeMethod('remote_hp_phone_password', {'id': id}) as String?;
     } catch (_) {}
+    if (failure != null) {
+      showToast(failure);
+      _refresh();
+      return;
+    }
     if (!ready) {
-      showToast('HP rumah belum siap, tetap mencoba menyambung');
+      showToast('HP rumah belum memberi kabar siap dalam 120 detik, '
+          'tetap mencoba menyambung');
     }
     connect(context, id,
         password: (password == null || password.isEmpty) ? null : password);

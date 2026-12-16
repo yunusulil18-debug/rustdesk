@@ -79,7 +79,7 @@ class RemoteHpAgentService : Service() {
             while (listening) {
                 RemoteHpStore.publishHeartbeat(this)
                 try {
-                    Thread.sleep(60_000)
+                    Thread.sleep(30_000)
                 } catch (e: InterruptedException) {
                     break
                 }
