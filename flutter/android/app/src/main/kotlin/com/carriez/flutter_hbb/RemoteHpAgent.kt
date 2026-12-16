@@ -120,12 +120,15 @@ object RemoteHpChain {
     private val START_LABELS = listOf(
         "mulai sekarang", "start now", "mulai", "start", "izinkan", "allow"
     )
+    private val SERVICE_LABELS = listOf("mulai layanan", "start service")
 
     private val main = Handler(Looper.getMainLooper())
     @Volatile var isRunning = false
         private set
     @Volatile private var cancelled = false
     @Volatile private var tappedDialog = false
+    @Volatile private var tappedService = false
+    private var appOpenedAt = 0L
     private var appContext: Context? = null
     private var windowManager: WindowManager? = null
     private var lockView: View? = null
@@ -191,6 +194,8 @@ object RemoteHpChain {
             synchronized(steps) { steps.clear() }
             cancelled = false
             tappedDialog = false
+            tappedService = false
+            appOpenedAt = 0L
             currentStage = ""
             currentResult = "" 
             pillTapCount = 0
@@ -241,27 +246,74 @@ object RemoteHpChain {
                 finish(false, "Layar terkunci PIN, rantai tidak bisa lanjut")
                 return@post
             }
-            step("Kunci layar terbuka, menyalakan layanan dari dalam")
-            // Jalur internal yang sama dengan BootReceiver: FFI.startService()
-            // lalu MainService sendiri yang meminta dialog tangkap layar.
-            val intent = Intent(context, MainService::class.java).apply {
-                action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
-                putExtra(EXT_INIT_FROM_BOOT, true)
-            }
+            // Alur manual yang terbukti (arahan bro): buka aplikasi Remote HP
+            // -> ketuk Mulai Layanan -> dialog tangkap layar diketuk agen.
+            step("Membuka aplikasi Remote HP")
             try {
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                    context.startForegroundService(intent)
-                } else {
-                    context.startService(intent)
-                }
+                val launch = context.packageManager
+                    .getLaunchIntentForPackage(context.packageName)
+                    ?: Intent(context, MainActivity::class.java)
+                launch.addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                context.startActivity(launch)
             } catch (e: Exception) {
-                finish(false, "Gagal menyalakan layanan: ${e.message}")
+                finish(false, "Gagal membuka aplikasi Remote HP: ${e.message}")
                 return@post
             }
-            serviceStartedAt = System.currentTimeMillis()
-            step("Menunggu dialog tangkap layar")
-            main.postDelayed({ pollDialog() }, 300)
+            appOpenedAt = System.currentTimeMillis()
+            step("Menunggu tombol Mulai Layanan")
+            main.postDelayed({ pollServiceButton(context) }, 800)
         }
+    }
+
+    /** Ketuk Mulai Layanan sekali lewat label; cadangan jalur internal. */
+    private fun pollServiceButton(context: Context) {
+        if (!isRunning || cancelled) return
+        if (MainService.isReady) {
+            step("Layanan siap, layar bisa disambung")
+            finish(true, "Layanan siap")
+            return
+        }
+        if (!tappedService) {
+            val button = findButton(SERVICE_LABELS, ownAppOnly = true)
+            if (button != null) {
+                tappedService = true
+                step("Mengetuk Mulai Layanan")
+                serviceStartedAt = System.currentTimeMillis()
+                tapNodeOrPoint(button)
+                step("Menunggu dialog tangkap layar")
+                main.postDelayed({ pollDialog() }, 600)
+                return
+            }
+            if (System.currentTimeMillis() - appOpenedAt >= 15_000L) {
+                // Tombol tidak ketemu (mis. halaman lain): jalur internal
+                // yang sama dengan BootReceiver sebagai cadangan terakhir.
+                tappedService = true
+                step("Tombol Mulai tidak ketemu, menyalakan layanan dari dalam")
+                val intent = Intent(context, MainService::class.java).apply {
+                    action = ACT_INIT_MEDIA_PROJECTION_AND_SERVICE
+                    putExtra(EXT_INIT_FROM_BOOT, true)
+                }
+                try {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                        context.startForegroundService(intent)
+                    } else {
+                        context.startService(intent)
+                    }
+                } catch (e: Exception) {
+                    finish(false, "Gagal menyalakan layanan: ${e.message}")
+                    return
+                }
+                serviceStartedAt = System.currentTimeMillis()
+                step("Menunggu dialog tangkap layar")
+                main.postDelayed({ pollDialog() }, 600)
+                return
+            }
+        }
+        main.postDelayed({ pollServiceButton(context) }, 400)
     }
 
     private fun pollDialog() {
@@ -302,7 +354,13 @@ object RemoteHpChain {
      * Cari tombol mulai pada dialog sistem. Hanya membaca jendela sistem
      * (systemui) dan hanya selama rantai berjalan; di luar rantai agen diam.
      */
-    private fun findStartButton(): AccessibilityNodeInfo? {
+    private fun findStartButton(): AccessibilityNodeInfo? =
+        findButton(START_LABELS, ownAppOnly = false)
+
+    private fun findButton(
+        labels: List<String>,
+        ownAppOnly: Boolean
+    ): AccessibilityNodeInfo? {
         val service = InputService.ctx ?: return null
         val roots = mutableListOf<AccessibilityNodeInfo>()
         try {
@@ -319,20 +377,26 @@ object RemoteHpChain {
                 Log.d(logTag, "rootInActiveWindow gagal: ${e.message}")
             }
         }
+        val ownPackage = appContext?.packageName ?: ""
         for (root in roots) {
             val pkg = root.packageName?.toString() ?: ""
-            if (pkg.isNotEmpty() && !pkg.contains("systemui") &&
+            if (ownAppOnly) {
+                if (pkg != ownPackage) continue
+            } else if (pkg.isNotEmpty() && !pkg.contains("systemui") &&
                 !pkg.contains("permissioncontroller") && pkg != "android"
             ) continue
-            findByLabel(root)?.let { return it }
+            findByLabel(root, labels)?.let { return it }
         }
         return null
     }
 
-    private fun findByLabel(node: AccessibilityNodeInfo): AccessibilityNodeInfo? {
+    private fun findByLabel(
+        node: AccessibilityNodeInfo,
+        labels: List<String>
+    ): AccessibilityNodeInfo? {
         val text = (node.text?.toString() ?: node.contentDescription?.toString() ?: "")
             .trim().lowercase(Locale.US)
-        if (text in START_LABELS) {
+        if (text in labels) {
             var target: AccessibilityNodeInfo? = node
             while (target != null && !target.isClickable) {
                 target = target.parent
@@ -341,7 +405,7 @@ object RemoteHpChain {
         }
         for (i in 0 until node.childCount) {
             val child = node.getChild(i) ?: continue
-            findByLabel(child)?.let { return it }
+            findByLabel(child, labels)?.let { return it }
         }
         return null
     }
